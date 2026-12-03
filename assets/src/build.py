@@ -11,6 +11,8 @@ img/ are 960x480 crops, embedded as WebP. Edit the data below and re-run.
 import base64
 import io
 import math
+import re
+import sys
 from html import escape
 from pathlib import Path
 
@@ -93,11 +95,14 @@ class Svg:
         self.w, self.h, self.title, self.desc = w, h, title, desc
         self.parts, self.defs = [], []
         self.used = {k: set(" ") for k in FONTS}
+        # Transparent space beside the sheet, so a pair of 50%-wide cards lines
+        # up with the full-width sheets: gutter is the extra width, gx the shift.
+        self.gutter = self.gx = 0
         self._ids = 0
 
     def id(self, p="i"):
         self._ids += 1
-        return f"{p}{self._ids}"
+        return f"jf-{p}{self._ids}"
 
     def add(self, s):
         self.parts.append(s)
@@ -185,15 +190,15 @@ class Svg:
             faces.append(f"@font-face{{font-family:JF{k};src:url(data:font/woff2;base64,{b64}) format('woff2')}}")
         return "".join(faces)
 
-    def save(self, name):
+    def save(self, name, out=OUT):
         svg = (
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" '
-            f'width="{self.w}" height="{self.h}" role="img" aria-labelledby="t d">'
-            f'<title id="t">{escape(self.title)}</title><desc id="d">{escape(self.desc)}</desc>'
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w + self.gutter} {self.h}" '
+            f'width="{self.w + self.gutter}" height="{self.h}" role="img" aria-labelledby="jf-t jf-d">'
+            f'<title id="jf-t">{escape(self.title)}</title><desc id="jf-d">{escape(self.desc)}</desc>'
             f'<defs><style>{self._font_faces()}{CSS}</style>{"".join(self.defs)}</defs>'
-            + "".join(self.parts) + "</svg>"
+            + f'<g transform="translate({self.gx} 0)">' + "".join(self.parts) + "</g></svg>"
         )
-        (OUT / name).write_text(svg, encoding="utf-8")
+        (Path(out) / name).write_text(svg, encoding="utf-8")
         print(f"{name:28} {len(svg) / 1024:7.1f} KB")
 
 
@@ -344,12 +349,25 @@ PHASES = [("Self-taught", 2012, 2018, 0), ("College", 2018, 2020, 0),
           ("University", 2020, 2023, 0), ("Work", 2022, None, 1)]
 NOW = 2026
 
+ABOUT = [
+    "By day I build the software a whole company runs on: its customer portal, its admin "
+    "portal, its mobile apps and the APIs other systems plug into, mostly in C# and .NET. "
+    "At home I switch stacks: TypeScript, React and Rust.",
+    "I enjoy every layer of a product: the screens people use and the dashboards they read, "
+    "the APIs, databases and integrations behind them, and the pipelines that get it all live. "
+    "I plan first, then prototype and test until I know what works. I measure performance "
+    "instead of guessing, and I automate the boring parts.",
+]
+
 
 def notes():
-    W, H = 960, 300
+    W = 960
+    col_w, lh, top = (W - 32 - 48) / 2 - 24, 25, 360
+    cols = [wrap(t, "body", 16, col_w) for t in ABOUT]
+    H = int(top + max(len(c) for c in cols) * lh + 24)
     s = Svg(W, H, "General notes: 14 years writing code",
             "A timeline from 2012 to 2026: self-taught 2012 to 2018, college 2018 to 2020, "
-            "university 2020 to 2023, and work from 2022 to now.")
+            "university 2020 to 2023, and work from 2022 to now. " + " ".join(ABOUT))
     s.frame()
     s.strip("02", "General notes", "How Jamie builds software")
 
@@ -391,8 +409,44 @@ def notes():
     for y in (2012, 2018, 2020, 2022, 2023, 2026):
         s.label(sx(y), ay + 22, f"’{y % 100:02d}", anchor="middle", fill=PAPER if y == NOW else GREY)
     s.dim(X0, X1, 268, "14 years", d=1.2)
+
+    # The notes themselves, two columns.
+    s.line(16, 300, W - 16, 300, RULE_STRONG, d=0.6)
+    s.line(W / 2, 300, W / 2, H - 16, RULE, d=0.8)
+    for c, lines in enumerate(cols):
+        x = 40 + c * (W / 2 - 16)
+        s.label(x, 328, f"Note {c + 1}", fill=PAPER, font="monom", size=10, cls="meas", d=0.8 + c * 0.1)
+        for i, line in enumerate(lines):
+            s.text(x, top + i * lh, line, "body", 16, DIM if c else PAPER, cls="meas",
+                   d=0.9 + c * 0.15 + i * 0.04)
     s.grain()
     s.save("notes.svg")
+
+
+def record(src, dst):
+    """FIG. 2.2: wraps the contribution snake (from Platane/snk) in a sheet.
+
+    Run by .github/workflows/record.yml after the snake is drawn.
+    """
+    snake = Path(src).read_text(encoding="utf-8")
+    vb = re.search(r'viewBox="([^"]+)"', snake).group(1)
+    _, _, sw, sh = (float(v) for v in vb.split())
+    W = 960
+    iw = W - 80
+    ih = iw * sh / sw
+    H = int(64 + ih + 72)
+    s = Svg(W, H, "Contribution record",
+            "A snake eating Jamie's GitHub contributions for the past year.")
+    s.frame()
+    s.strip("02", "General notes", "Fig. 2.2 · Contribution record")
+    inner = re.sub(r"^<svg[^>]*>", "", snake.strip())
+    s.add(f'<svg x="40" y="64" width="{iw:.1f}" height="{ih:.1f}" viewBox="{vb}">{inner}')
+    fy = H - 44
+    s.line(16, fy, W - 16, fy, RULE_STRONG)
+    s.label(32, fy + 26, "Fig. 2.2", fill=PAPER, font="monom")
+    s.label(100, fy + 26, "Every contribution in the last year, eaten in order")
+    s.label(W - 32, fy + 26, "Redrawn daily", anchor="end")
+    s.save(Path(dst).name, Path(dst).parent)
 
 
 # ---------------------------------------------------------------- Sheet 03
@@ -522,6 +576,8 @@ def card(p, n):
             fill=PAPER if p["source"] else GREY)
     s.label(W - x0, fy + 22, p["link"] + " ↗", size=10, anchor="end", fill=PAPER)
     s.grain()
+    s.gutter = 8
+    s.gx = 0 if n % 2 else 8  # odd cards sit on the left, even on the right
     s.save(f"work-{p['code'].lower()}.svg")
 
 
@@ -628,6 +684,9 @@ def issue():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["record"]:
+        record(sys.argv[2], sys.argv[3])
+        sys.exit()
     hero()
     notes()
     section_head("03", "Details", "Selected work", "Schedule of exhibits · P-01 to P-06", h=150).save("work.svg")
