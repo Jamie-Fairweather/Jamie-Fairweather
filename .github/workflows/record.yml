@@ -1,5 +1,5 @@
-# Draws the contribution snake (FIG. 2.2 in the README) and pushes it to the
-# `output` branch, which the README links to.
+# Draws the contribution snake, wraps it in a drawing sheet (FIG. 2.2 in the
+# README) and pushes it to the `output` branch, which the README links to.
 name: Draw contribution record
 
 on:
@@ -16,12 +16,23 @@ jobs:
   draw:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: Platane/snk@v3
         with:
           github_user_name: ${{ github.repository_owner }}
           outputs: |
-            dist/record-dark.svg?color_snake=#ff4f00&color_dots=#1a1a18,#4a2412,#8a3510,#c84106,#ff4f00
-            dist/record-light.svg?color_snake=#ff4f00&color_dots=#ebe7de,#f6c3a8,#f99460,#fc6d26,#ff4f00
+            snake/record-dark.svg?color_snake=#ff4f00&color_dots=#1a1a18,#4a2412,#8a3510,#c84106,#ff4f00
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Wrap the snake in a sheet
+        run: |
+          pip install --quiet fonttools brotli
+          mkdir -p dist
+          python assets/src/build.py record snake/record-dark.svg dist/record.svg
 
       # Plain git, with SHA-1 pinned: newer git on the runner starts repos
       # in SHA-256, which GitHub refuses on push.
