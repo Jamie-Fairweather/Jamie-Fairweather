@@ -16,7 +16,10 @@ jobs:
   draw:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # This repo uses SHA-256 commit ids, which actions/checkout can't fetch.
+      # Plain git clone detects the format itself.
+      - name: Check out
+        run: git clone --quiet --depth 1 "https://github.com/${{ github.repository }}.git" repo
 
       - uses: Platane/snk@v3
         with:
@@ -32,16 +35,15 @@ jobs:
         run: |
           pip install --quiet fonttools brotli
           mkdir -p dist
-          python assets/src/build.py record snake/record-dark.svg dist/record.svg
+          python repo/assets/src/build.py record snake/record-dark.svg dist/record.svg
 
-      # Plain git, with SHA-1 pinned: newer git on the runner starts repos
-      # in SHA-256, which GitHub refuses on push.
+      # The output repo must use SHA-256 too, to match this one.
       - name: Push to the output branch
         working-directory: dist
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git init --quiet --object-format=sha1 -b output
+          git init --quiet --object-format=sha256 -b output
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
