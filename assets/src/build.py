@@ -446,6 +446,7 @@ def record(src, dst):
     s.label(32, fy + 26, "Fig. 2.2", fill=PAPER, font="monom")
     s.label(100, fy + 26, "Every contribution in the last year, eaten in order")
     s.label(W - 32, fy + 26, "Redrawn daily", anchor="end")
+    s.grain()
     s.save(Path(dst).name, Path(dst).parent)
 
 
@@ -689,7 +690,9 @@ if __name__ == "__main__":
         sys.exit()
     hero()
     notes()
-    section_head("03", "Details", "Selected work", "Schedule of exhibits · P-01 to P-06", h=150).save("work.svg")
+    work = section_head("03", "Details", "Selected work", "Schedule of exhibits · P-01 to P-06", h=150)
+    work.grain()
+    work.save("work.svg")
     for i, p in enumerate(PROJECTS, 1):
         card(p, i)
     parts()
